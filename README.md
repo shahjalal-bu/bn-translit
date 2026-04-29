@@ -1,7 +1,7 @@
 # bn-translit
 
 > Bidirectional **Bangla ↔ Banglish** transliteration with slug & search helpers.
-> Type "kalam" → match "কালাম". Convert "কালাম বেডিং" → slug `kalam-beding`.
+> Type "kalam" → match "কালাম". Convert "জম জম পর্দা" → slug `jom-jom-porda`.
 
 [![npm version](https://img.shields.io/npm/v/bn-translit)](https://www.npmjs.com/package/bn-translit)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
@@ -15,6 +15,8 @@ problems Bangla apps run into:
 2. **SEO & URL slugs** — content is in Bangla but URLs need ASCII.
    Use `toBanglish()` or `slugify()` to turn `জম জম পর্দা` into `jom-jom-porda`.
 
+🌐 **[Live demo →](https://shahjalal-bu.github.io/bn-translit/)**
+
 ---
 
 ## Install
@@ -27,8 +29,12 @@ bun add bn-translit
 pnpm add bn-translit
 ```
 
-Works in Node ≥ 18, Bun, Deno, modern browsers, and React Native.
-Zero runtime dependencies, ships with full TypeScript types.
+Works in Node ≥ 18, Bun, Deno, and modern browsers. Zero runtime dependencies,
+ships with full TypeScript types.
+
+> **React Native:** works with Metro bundler (the package is CommonJS, which
+> Metro handles via interop). Pure-JS code with no native modules — drop in
+> and use. See the [RN example](#4-client-side-search-eg-react-native) below.
 
 ---
 
@@ -43,7 +49,7 @@ toBangla("abdul khan");            // "আবদুল খান"
 toBanglish("কালাম");                // "kalam"
 toBanglish("জম জম পর্দা");          // "jom jom porda"
 
-slugify("জম জম পর্দা, ফেনী");        // "jom-jom-porda-fheni"
+slugify("জম জম পর্দা, ফেনী");        // "jom-jom-porda-phenee"
 slugify("Md. Shahjalal Khan");     // "md-shahjalal-khan"
 
 searchPattern("kalam");            // "kalam|কালাম"  (regex-ready)
@@ -51,19 +57,62 @@ searchPattern("kalam");            // "kalam|কালাম"  (regex-ready)
 
 ---
 
-## Why?
+## Why this exists
 
-If you've ever built a Bangla CRM, e-commerce, or POS, you've hit this:
+If you've ever shipped an app for a Bangla-speaking audience, you've hit at
+least one of these problems. They all share the same root cause: **Bangla
+is written in a non-Latin script, but most input methods, URL standards,
+and search infrastructure assume ASCII.**
 
-- The database stores `name: "কালাম বেডিং"`.
-- Users on phones type **`kalam`**, expecting it to match.
-- A naive `WHERE name LIKE '%kalam%'` returns nothing.
+### Problem 1 — Search across input methods
 
-The fix is to transliterate the search query on the way in, or pre-compute a
-Banglish version of every record. This library gives you tools for both.
+A pharmacy / POS / CRM stores customers in Bangla:
 
-For the reverse direction — content in Bangla, URLs in ASCII — `toBanglish` /
-`slugify` produce stable, search-engine-friendly slugs.
+```
+{ name: "কালাম বেডিং, ফেনী", phone: "01700000000" }
+{ name: "রহমান এন্টারপ্রাইজ",  phone: "01711111111" }
+```
+
+Users in the field on Android phones rarely have a Bangla keyboard — they
+type **`kalam`** in English and expect to find the customer. A naive
+`WHERE name LIKE '%kalam%'` returns zero results because `kalam` and
+`কালাম` share no characters.
+
+The fix is to normalize the search query so it matches both forms:
+
+- Server-side: pass the search term through `searchPattern()` and feed
+  it into MongoDB's `$regex` (or any other regex matcher).
+- Or pre-compute a Banglish copy of every record at write time
+  (`toBanglish(name)`) and search the indexed Banglish field directly.
+
+This matters most on mobile, where Bangla typing is slow and many users
+type Banglish out of habit even when a Bangla keyboard is available.
+
+### Problem 2 — URL slugs and SEO
+
+Bangla content needs ASCII URLs:
+
+- Most CDNs, analytics tools, and link-shorteners deal poorly with
+  percent-encoded UTF-8 (`জম%20জম%20পর্দা` is valid but ugly).
+- Search engines extract keywords from URLs — Romanized slugs let
+  English-speaking crawlers index Bangla pages.
+- Users copy-paste links into apps that mangle non-ASCII.
+
+`slugify("জম জম পর্দা")` gives you `jom-jom-porda` — readable, sharable,
+and stable.
+
+### Problem 3 — Cross-script duplicate detection
+
+If you accept user-submitted data, the same store might be entered as both
+**"কালাম বেডিং"** and **"Kalam Beding"**. Running both through `toBanglish`
+gives you a normalized form you can compare or use as a unique key.
+
+### Why not just use a Bangla collation?
+
+Database collations like MongoDB's `bn` locale handle sorting and case
+folding, but **they don't transliterate**. A `kalam` query still won't
+match `কালাম` — the collation only kicks in once you're already operating
+on the same script. This library bridges that gap.
 
 ---
 
@@ -73,38 +122,51 @@ For the reverse direction — content in Bangla, URLs in ASCII — `toBanglish` 
 
 Convert Banglish (Roman phonetic) text to Bangla.
 
-| Input    | Output     |
-| -------- | ---------- |
-| `kalam`  | `কালাম`     |
-| `khan`   | `খান`      |
-| `abdul`  | `আবদুল`     |
-| `Rahman` | `রাহমান`     |
-| `chador` | `চাদর`      |
+| Input          | Output       |
+| -------------- | ------------ |
+| `kalam`        | `কালাম`       |
+| `khan`         | `খান`         |
+| `abdul`        | `আবদুল`       |
+| `bangla`       | `বাংলা`       |
+| `shapla`       | `শাপলা`       |
+| `dhan`         | `ধান`         |
 
 **Conventions:**
 
 - Single `a` after a consonant becomes the visible vowel sign `া`.
-  Use no vowel for the inherent (silent) "অ" sound.
-- Two consecutive consonants insert halant `্` (e.g., `abdul` → `আব্দুল`).
+  Type the consonant alone (no `a`) for the inherent (silent) "অ" sound.
+- Two consonants in a row do **not** auto-insert halant — they sit
+  side-by-side with their inherent vowels. To force a conjunct, type
+  the same consonant twice (`kk` → `ক্ক`, `tt` → `ত্ত`).
+- Digraphs are recognized greedily: `kh` → `খ`, `gh` → `ঘ`, `ch` → `চ`,
+  `chh` → `ছ`, `jh` → `ঝ`, `th` → `থ`, `dh` → `ধ`, `ph` → `ফ`,
+  `bh` → `ভ`, `sh` → `শ`, `ng` → `ং`.
+- Long vowels: `aa` → `আ`/`া`, `ee` → `ঈ`/`ী`, `oo` → `ঊ`/`ূ`,
+  `oi` → `ঐ`/`ৈ`, `ou` → `ঔ`/`ৌ`.
 - Digits, spaces, punctuation pass through unchanged.
 
 ### `toBanglish(input, options?)`
 
-Convert Bangla text to Banglish.
+Convert Bangla text to Banglish (Roman).
 
 ```ts
 toBanglish("কালাম");                            // "kalam"
-toBanglish("রহমান");                           // "rohman"  (schwa deleted)
-toBanglish("রহমান", { schwaDeletion: false });  // "rohomana"
+toBanglish("রহমান");                           // "rohoman"
+toBanglish("রহমান", { schwaDeletion: false });  // "rohomano"
 toBanglish("কালাম", { inherentVowel: "a" });    // "kalam"
+toBanglish("হুমায়ূন আহমেদ");                    // "humayoon ahomed"
 ```
 
 **Options:**
 
 | Option           | Type      | Default | Description                                                                                          |
 | ---------------- | --------- | ------- | ---------------------------------------------------------------------------------------------------- |
-| `schwaDeletion`  | `boolean` | `true`  | Drop the inherent vowel from word-final consonants. Yields `rohman` instead of `rohomana`.            |
-| `inherentVowel`  | `string`  | `"o"`   | Roman letter for the inherent vowel of a bare consonant. Common alternatives: `"a"`.                  |
+| `schwaDeletion`  | `boolean` | `true`  | Drop the inherent vowel from word-final consonants (so `রহমান` ends as `…man` rather than `…mano`).   |
+| `inherentVowel`  | `string`  | `"o"`   | Roman letter for a bare consonant's vowel. Common alternatives: `"a"` (more English-feeling output). |
+
+The library auto-composes Bengali nukta letters (য়, ড়, ঢ়) — these are
+explicitly excluded from Unicode NFC composition (UAX #15 §5.7), so we
+handle them manually so input from any source decomposes consistently.
 
 ### `slugify(input, options?)`
 
@@ -133,14 +195,13 @@ transliteration. Suitable for `new RegExp(...)` or MongoDB `$regex`.
 
 ```ts
 searchPattern("kalam");   // "kalam|কালাম"
-searchPattern("কালাম");   // "কালাম|kalam|kalam"   (deduped)
-searchPattern("0170");    // "0170"                (no transliteration for digits)
+searchPattern("কালাম");   // "কালাম|kalamo|kalam"   (deduped)
+searchPattern("0170");    // "0170"                 (no transliteration for digits)
 searchPattern("");        // ""
 ```
 
 Special regex characters in the input are escaped, so user input like
-`"test.com"` produces `"test\\.com|..."` rather than matching any character
-where the dot was.
+`"test.com"` matches the literal dot rather than any character.
 
 ---
 
@@ -190,44 +251,87 @@ import { slugify } from "bn-translit";
 const article = {
   title: "জম জম পর্দা — এক বছরের অভিজ্ঞতা",
   slug: slugify("জম জম পর্দা — এক বছরের অভিজ্ঞতা"),
-  // → "jom-jom-porda-ek-bochorer-obhigjota"
+  // → "jom-jom-porda-ek-bochhorer-obhijnota"
 };
 ```
 
-### 4. React Native search input
+### 4. Client-side search (e.g. React Native)
+
+When you already have data on the device and want instant filtering as
+the user types — no server roundtrip:
 
 ```tsx
+import { useMemo, useState } from "react";
+import { TextInput, FlatList, Text } from "react-native";
 import { searchPattern } from "bn-translit";
 
-function CustomerList() {
+const customers = [
+  { id: 1, name: "কালাম বেডিং" },
+  { id: 2, name: "রহমান এন্টারপ্রাইজ" },
+  { id: 3, name: "জম জম পর্দা" },
+];
+
+export function CustomerList() {
   const [q, setQ] = useState("");
-  const { data } = useQuery({
-    queryKey: ["customers", q],
-    queryFn: () => api.get("/customers", { params: { search: q } }),
-  });
-  return <TextInput value={q} onChangeText={setQ} placeholder="নাম খুঁজুন / Search by name..." />;
+
+  const filtered = useMemo(() => {
+    const pattern = searchPattern(q);
+    if (!pattern) return customers;
+    const re = new RegExp(pattern, "i");
+    return customers.filter((c) => re.test(c.name));
+  }, [q]);
+
+  return (
+    <>
+      <TextInput
+        value={q}
+        onChangeText={setQ}
+        placeholder="নাম খুঁজুন / Search"
+      />
+      <FlatList
+        data={filtered}
+        keyExtractor={(c) => String(c.id)}
+        renderItem={({ item }) => <Text>{item.name}</Text>}
+      />
+    </>
+  );
 }
 ```
 
-(If your backend already uses `bn-translit` server-side, the client just
-forwards the raw input — no extra logic needed.)
+Typing **`kalam`** filters down to "কালাম বেডিং" — even though no
+character of the query matches the data byte-for-byte.
 
 ---
 
 ## Conventions & limitations
 
-- This is a **phonetic, heuristic** transliteration — not a linguistically
-  exact one. Bangla orthography has many irregular spellings (silent letters,
-  conjunct preferences) that no rule-based system handles perfectly.
-- The mapping is **lossy in both directions**:
-  - Banglish→Bangla cannot distinguish `স`/`শ`/`ষ` (all from `s`/`sh`).
-  - Bangla→Banglish cannot perfectly recover `ত` vs `ট` (both `t`).
-- The library is biased toward **search and slug usefulness**, not authentic
-  spelling. If you need precise transliteration (e.g., academic papers),
-  use a linguistically-aware tool.
-- Schwa deletion is heuristic (word-final only). Real Bangla applies it more
-  broadly in the middle of words too; that requires a pronunciation
-  dictionary.
+This is a **phonetic, heuristic** transliteration — not a linguistically
+exact one. Bangla orthography has historical irregularities that no
+rule-based system handles perfectly.
+
+**The mapping is lossy in both directions:**
+
+| Bangla letters that share one Banglish form | Why |
+|---|---|
+| `স` / `শ` / `ষ` ← all `s` or `sh` | All voice-less sibilants in modern speech |
+| `ত` / `ট` ← both `t` | Dental vs retroflex distinction is hard for English speakers |
+| `দ` / `ড` ← both `d` | Same |
+| `ন` / `ণ` / `ঞ` ← all `n` | Same |
+| `র` / `ড়` ← both `r` | Same |
+| `জ` / `য` ← both `j` | Same |
+
+The library is biased toward **search and slug usefulness**, not
+authentic spelling. If you need precise transliteration (e.g., academic
+papers, IAST/ITRANS schemes), use a linguistically-aware tool.
+
+**Schwa deletion is heuristic** — applied only at word ends. Real Bangla
+applies it more broadly mid-word, which requires a pronunciation
+dictionary outside the scope of this library.
+
+**For best search results**, consider feeding *both* the original query
+and a transliterated form into your matcher (the `searchPattern` helper
+does this for you) — that way users typing imperfect Banglish still hit
+the right records.
 
 ---
 
@@ -235,7 +339,7 @@ forwards the raw input — no extra logic needed.)
 
 ```bash
 npm install
-npm test       # node:test runner with tsx loader
+npm test       # node:test runner with tsx loader (28 tests)
 npm run build  # tsc → dist/
 ```
 
@@ -245,17 +349,21 @@ The package builds to CommonJS (`dist/index.js`) with `.d.ts` types.
 
 ## Comparison with similar packages
 
-- **`bangla-to-banglish`** — covers only one direction. This library does both
-  and adds slug + search-pattern helpers.
-- **Avro Phonetic** keyboard — a typing system, not a programmatic API. The
-  conventions here are inspired by Avro but tuned for search/slug use.
+- **`bangla-to-banglish`** — covers only one direction. This library does
+  both and adds slug + search-pattern helpers for the most common
+  application use cases.
+- **Avro Phonetic** keyboard — a typing system, not a programmatic API.
+  The conventions here are inspired by Avro but tuned for search/slug
+  use rather than precise text input.
 
 ---
 
 ## Contributing
 
 Issues and PRs welcome. Please include test cases that demonstrate the
-expected behavior — character mappings can be opinionated, so context helps.
+expected behavior — character mappings can be opinionated, so context
+helps us judge whether a change is a fix or a regression for someone
+else's setup.
 
 ## License
 
