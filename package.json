@@ -1,0 +1,58 @@
+{
+  "name": "bn-translit",
+  "version": "0.1.0",
+  "description": "Bidirectional Bangla ↔ Banglish transliteration with slugify support. Use Banglish→Bangla for search, Bangla→Banglish for SEO and URL slugs.",
+  "keywords": [
+    "bangla",
+    "bengali",
+    "banglish",
+    "transliteration",
+    "translit",
+    "romanization",
+    "slug",
+    "slugify",
+    "seo",
+    "search"
+  ],
+  "author": {
+    "name": "Md Shahjalal",
+    "email": "mdshahjalal.bu@gmail.com",
+    "url": "https://github.com/shahjalal-bu"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/shahjalal-bu/bn-translit.git"
+  },
+  "bugs": {
+    "url": "https://github.com/shahjalal-bu/bn-translit/issues"
+  },
+  "homepage": "https://shahjalal-bu.github.io/bn-translit/",
+  "license": "MIT",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "files": [
+    "dist",
+    "src",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "tsc",
+    "build:demo": "bun build src/index.ts --target browser --format esm --outfile docs/lib/bn-translit.js",
+    "prebuild:demo": "echo 'building demo bundle from src/'",
+    "prepublishOnly": "npm run build && npm test",
+    "test": "node --import tsx --test test/*.test.ts",
+    "clean": "rm -rf dist docs/lib"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "devDependencies": {
+    "@types/node": "^20.0.0",
+    "tsx": "^4.0.0",
+    "typescript": "^5.4.0"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}

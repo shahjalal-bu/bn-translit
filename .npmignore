@@ -1,0 +1,7 @@
+test
+.github
+.vscode
+tsconfig.json
+*.test.ts
+*.tsbuildinfo
+.gitignore
