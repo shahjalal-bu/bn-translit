@@ -1,6 +1,6 @@
 {
   "name": "bn-translit",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Bidirectional Bangla ↔ Banglish transliteration with slugify support. Use Banglish→Bangla for search, Bangla→Banglish for SEO and URL slugs.",
   "keywords": [
     "bangla",
